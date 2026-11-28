@@ -30,3 +30,6 @@ desktop.ini
 
 # Agent memory / local workspace
 .openhands/
+
+# Local secrets
+.env

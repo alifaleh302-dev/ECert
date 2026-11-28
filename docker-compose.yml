@@ -1,0 +1,79 @@
+# Local development stack: ECert + MySQL + WAHA (WhatsApp HTTP API).
+#
+# WAHA is a sidecar on the compose network only — no ports are published for it, and the app
+# reaches it at http://waha:3000. In production the same app talks to an external WAHA over
+# HTTPS instead; the URL and key live in the database (إعدادات النظام ← واتساب) and fall back
+# to the environment variables below on first boot.
+#
+#   1. cp .env.example .env   and set the secrets
+#   2. docker compose up -d --build
+#   3. open http://localhost:10000 → system settings → واتساب → scan the QR
+services:
+  db:
+    image: mysql:8.0
+    restart: unless-stopped
+    command: --default-authentication-plugin=mysql_native_password --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?set MYSQL_ROOT_PASSWORD in .env}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-ecert}
+      MYSQL_USER: ${MYSQL_USER:-ecert}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?set MYSQL_PASSWORD in .env}
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-p${MYSQL_ROOT_PASSWORD}"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    networks: [internal]
+
+  waha:
+    image: devlikeapro/waha:latest
+    restart: unless-stopped
+    environment:
+      WHATSAPP_DEFAULT_ENGINE: GOWS
+      WAHA_API_KEY: ${WAHA_API_KEY:?set WAHA_API_KEY in .env}
+      WAHA_DASHBOARD_ENABLED: "false"
+      WAHA_SWAGGER_ENABLED: "false"
+      WHATSAPP_HOOK_URL: ""
+    volumes:
+      - waha_sessions:/app/.sessions
+      - waha_media:/app/media
+    networks: [internal]
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "${APP_PORT:-10000}:10000"
+    environment:
+      # Development keeps the app reachable over plain http on localhost; the production
+      # Railway image enforces HTTPS and HSTS.
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_HTTP_PORTS: "10000"
+      ConnectionStrings__MySqlConnection: "Server=db;Port=3306;Database=${MYSQL_DATABASE:-ecert};User ID=${MYSQL_USER:-ecert};Password=${MYSQL_PASSWORD};SslMode=None;AllowPublicKeyRetrieval=True;"
+      Waha__Enabled: "true"
+      Waha__BaseUrl: "http://waha:3000"
+      Waha__ApiKey: ${WAHA_API_KEY}
+      Waha__Session: ${WAHA_SESSION:-default}
+      # Local-only: fixes the password the seeded admin account gets on first boot.
+      ECERT_BOOTSTRAP_PASSWORD: ${ECERT_BOOTSTRAP_PASSWORD:-}
+    volumes:
+      - uploads:/app/wwwroot/uploads
+      - qrcodes:/app/wwwroot/qrcodes
+    networks: [internal]
+
+volumes:
+  mysql_data:
+  waha_sessions:
+  waha_media:
+  uploads:
+  qrcodes:
+
+networks:
+  internal:

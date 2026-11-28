@@ -43,6 +43,9 @@ public static class SystemSettingsSections
         new("finance", "الإعدادات المالية", "bi-sliders", "FinanceSettings", null, "/FinanceSettings",
             "العملة، اعتماد الاسترداد، العهدة، وإقفال الفترات.",
             AdminPermissions.ManageFinanceSettings, SuperAdminOnly: true),
+        new("whatsapp", "واتساب", "bi-whatsapp", "WhatsAppSettings", null, "/WhatsAppSettings",
+            "ربط رقم واتساب عبر WAHA، وحالة الجلسة، وإعدادات الإرسال.",
+            SuperAdminOnly: true),
     };
 
     public static bool CanAccess(ClaimsPrincipal user, SettingsSection section) =>

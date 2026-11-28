@@ -104,6 +104,11 @@ builder.Services.AddScoped<TelegramLinkService>();
 builder.Services.AddSingleton<LoginOtpService>();
 builder.Services.AddHttpClient<TelegramBotService>();
 builder.Services.AddHostedService<EncryptedBackupService>();
+builder.Services.AddScoped<WhatsAppSettingsService>();
+builder.Services.AddScoped<WhatsAppSettingsSchemaMigrationService>();
+builder.Services.AddHttpClient<IWahaService, WahaService>(client => client.Timeout = TimeSpan.FromSeconds(30));
+builder.Services.AddSingleton<IWhatsAppQueue, WhatsAppQueue>();
+builder.Services.AddHostedService<WhatsAppBackgroundService>();
 builder.Services.AddScoped<TurnstileService>();
 builder.Services.AddHealthChecks().AddCheck<DatabaseHealthCheck>("database");
 
@@ -302,6 +307,10 @@ using (var scope = app.Services.CreateScope())
         // load the entity (EF selects every mapped column) and the singleton row is seeded.
         var certificateExportSettingsMigration = scope.ServiceProvider.GetRequiredService<CertificateExportSettingsSchemaMigrationService>();
         await certificateExportSettingsMigration.EnsureAsync();
+        // WhatsApp settings row: the notification channel reads it on every send, and the page
+        // loads the entity, so the table must exist before the host starts serving.
+        var whatsAppSettingsMigration = scope.ServiceProvider.GetRequiredService<WhatsAppSettingsSchemaMigrationService>();
+        await whatsAppSettingsMigration.EnsureAsync();
         DbSeeder.Seed(db, bootstrapLogger);
         DbSeeder.SeedHomepageCms(db);
         // Unique invoice numbers are a data guarantee, applied after the tables are seeded.

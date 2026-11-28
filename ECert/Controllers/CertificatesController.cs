@@ -15,6 +15,9 @@ namespace ECert.Controllers;
 public class CertificatesController : Controller
 {
     private const string InvalidVerifyMessage = "رقم الشهادة غير صحيح أو غير موجود.";
+
+    private string InstitutionName =>
+        _configuration["Institution:Name"] is { Length: > 0 } name ? name : "مركز التدريب";
     private readonly ECertDbContext _db;
     private readonly AuditLogService _audit;
     private readonly NotificationService _notify;
@@ -27,6 +30,8 @@ public class CertificatesController : Controller
     private readonly CertificateExportSettingsService _exportSettings;
     private readonly CertificateQrService _qrService;
     private readonly CertificateEligibilityService _eligibility;
+    private readonly WhatsAppSettingsService _whatsApp;
+    private readonly ILogger<CertificatesController> _logger;
 
     public CertificatesController(
         ECertDbContext db,
@@ -40,7 +45,9 @@ public class CertificatesController : Controller
         CertificatePdfService pdfService,
         CertificateExportSettingsService exportSettings,
         CertificateQrService qrService,
-        CertificateEligibilityService eligibility)
+        CertificateEligibilityService eligibility,
+        WhatsAppSettingsService whatsApp,
+        ILogger<CertificatesController> logger)
     {
         _db = db;
         _audit = audit;
@@ -54,6 +61,8 @@ public class CertificatesController : Controller
         _exportSettings = exportSettings;
         _qrService = qrService;
         _eligibility = eligibility;
+        _whatsApp = whatsApp;
+        _logger = logger;
     }
 
     private bool HasPermission(string perm) => User.HasClaim(c => c.Type == "Permission" && c.Value == perm);
@@ -263,15 +272,7 @@ public class CertificatesController : Controller
         foreach (var registration in registrations)
         {
             var certificate = issuedCertificates.First(c => c.RegistrationId == registration.RegistrationId);
-            await _notify.SendAsync(
-                registration.FullName,
-                registration.Phone,
-                registration.Email,
-                "CertificateIssued",
-                $"عزيزي {registration.FullName}، تم إصدار شهادتك في دورة {registration.Course?.CourseNameEnglish} / {registration.Course?.CourseNameArabic}. رقم الشهادة: {certificate.CertificateNumber}",
-                "SMS",
-                "Certificate",
-                certificate.CertificateId);
+            await NotifyCertificateIssuedAsync(registration, certificate);
         }
 
         TempData["Success"] = $"تم إصدار {issuedCertificates.Count} شهادة بنجاح بالبادئة {normalizedCertificatePrefix}.";
@@ -690,6 +691,43 @@ public class CertificatesController : Controller
         };
 
         return View("VerifyResult", model);
+    }
+
+    /// <summary>
+    /// Announces a freshly issued certificate over WhatsApp with its public verification link —
+    /// only when the operator left the certificate event switched on. Queued, never sent inline.
+    /// </summary>
+    private async Task NotifyCertificateIssuedAsync(Registration registration, Certificate certificate)
+    {
+        try
+        {
+            if (!await _whatsApp.IsEventEnabledAsync(WhatsAppEvent.CertificateIssued)) return;
+
+            var courseName = registration.Course?.CourseNameArabic
+                ?? registration.Course?.CourseName
+                ?? certificate.CourseName;
+
+            var message = WhatsAppLinkBuilder.BuildCertificateMessage(
+                InstitutionName,
+                registration.FullName,
+                courseName,
+                certificate.CertificateNumber,
+                BuildVerificationUrl(certificate));
+
+            await _notify.SendAsync(
+                registration.FullName,
+                registration.Phone,
+                registration.Email,
+                "CertificateIssued",
+                message,
+                "WhatsApp",
+                "Certificate",
+                certificate.CertificateId);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Could not queue the WhatsApp certificate notice for {CertificateId}", certificate.CertificateId);
+        }
     }
 
     private string BuildVerificationUrl(Certificate certificate)
