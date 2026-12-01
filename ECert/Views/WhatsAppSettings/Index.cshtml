@@ -1,0 +1,402 @@
+@model ECert.Models.WhatsAppSettings
+@{
+    ViewData["Title"] = "واتساب";
+    Layout = "_SettingsLayout";
+
+    var hasApiKey = ViewBag.HasApiKey is bool saved && saved;
+    var keyFromEnvironment = ViewBag.ApiKeyFromEnvironment is bool fromEnv && fromEnv;
+    var urlFromEnvironment = ViewBag.BaseUrlFromEnvironment is bool urlFromEnv && urlFromEnv;
+    var effectiveBaseUrl = ViewBag.EffectiveBaseUrl as string;
+    var effectiveSession = ViewBag.EffectiveSession as string ?? "default";
+}
+
+<div class="a-note a-note--info mb-4">
+    <i class="bi bi-info-circle" aria-hidden="true"></i>
+    <div>
+        خدمة WAHA تعمل داخل الشبكة الداخلية ولا تُنشر على الإنترنت؛ هذه الواجهة تمرّر كل الطلبات
+        إليها من السيرفر، ولا يصل مفتاح API إلى المتصفح. يمكن ربطها بحاوية محلية
+        (<code>http://waha:3000</code>) أو باستضافة خارجية عبر HTTPS
+        (<code>https://waha.example.com</code>) بتغيير الرابط فقط.
+    </div>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-7">
+        <form asp-action="Save" method="post" id="waSettingsForm">
+            @Html.AntiForgeryToken()
+
+            <div class="a-card">
+                <div class="a-card__header">
+                    <h2 class="a-card__title"><i class="bi bi-whatsapp" aria-hidden="true"></i> الاتصال بخدمة WAHA</h2>
+                </div>
+                <div class="a-card__body a-form__grid">
+                    <div class="a-field a-field--full">
+                        <div class="form-check form-switch">
+                            <input asp-for="Enabled" class="form-check-input" type="checkbox" role="switch" />
+                            <label asp-for="Enabled" class="form-check-label"></label>
+                        </div>
+                        <p class="a-hint">عند التفعيل تُرسل إشعارات المتدربين (القبول، الرفض، إصدار الشهادات) عبر واتساب بدلًا من SMS. وعند التعطيل تُسجَّل الرسائل كفاشلة بسبب التعطيل بدلًا من إرسالها.</p>
+                    </div>
+
+                    <div class="a-field a-field--full">
+                        <label asp-for="BaseUrl" class="a-field__label"></label>
+                        <input asp-for="BaseUrl" class="form-control" dir="ltr" autocomplete="off"
+                               placeholder="http://waha:3000" />
+                        <span asp-validation-for="BaseUrl" class="text-danger"></span>
+                        <p class="a-hint">
+                            @if (urlFromEnvironment && !string.IsNullOrWhiteSpace(effectiveBaseUrl))
+                            {
+                                <text>الرابط الحالي من متغيرات البيئة: <code dir="ltr">@effectiveBaseUrl</code></text>
+                            }
+                            else
+                            {
+                                <text>اتركه فارغًا لاستخدام <code>Waha__BaseUrl</code> من متغيرات البيئة.</text>
+                            }
+                        </p>
+                    </div>
+
+                    <div class="a-field a-field--full">
+                        <label for="newApiKey" class="a-field__label">مفتاح WAHA API</label>
+                        <input type="password" id="newApiKey" name="newApiKey" class="form-control" dir="ltr"
+                               autocomplete="new-password"
+                               placeholder="@(hasApiKey ? "•••••••• (محفوظ — اكتب مفتاحًا جديدًا للتغيير)" : "أدخل مفتاح API")" />
+                        <div class="form-check mt-2">
+                            <input type="checkbox" id="clearApiKey" name="clearApiKey" value="true" class="form-check-input" />
+                            <label for="clearApiKey" class="form-check-label">حذف المفتاح المحفوظ</label>
+                        </div>
+                        <p class="a-hint">
+                            @if (keyFromEnvironment)
+                            {
+                                <text>المفتاح الحالي من متغيرات البيئة <code>Waha__ApiKey</code>.</text>
+                            }
+                            else
+                            {
+                                <text>المفتاح مخزّن في قاعدة البيانات ولا يُعرض مرة أخرى بعد الحفظ.</text>
+                            }
+                        </p>
+                    </div>
+
+                    <div class="a-field a-field--full">
+                        <label asp-for="SessionName" class="a-field__label"></label>
+                        <input asp-for="SessionName" class="form-control" dir="ltr" placeholder="@effectiveSession" />
+                    </div>
+
+                    <div class="a-field a-field--full">
+                        <span class="a-field__label">الأحداث التي تُرسل تلقائيًا للمتدرب</span>
+                        <div class="form-check form-switch">
+                            <input asp-for="NotifyPaymentReceipts" class="form-check-input" type="checkbox" role="switch" />
+                            <label asp-for="NotifyPaymentReceipts" class="form-check-label"></label>
+                        </div>
+                        <div class="form-check form-switch mt-2">
+                            <input asp-for="NotifyCertificateIssued" class="form-check-input" type="checkbox" role="switch" />
+                            <label asp-for="NotifyCertificateIssued" class="form-check-label"></label>
+                        </div>
+                        <p class="a-hint">يُرسل سند القبض فور تسجيل أي دفعة، وإشعار الشهادة فور إصدارها، ويتضمن كل منهما رابط التحقق العام.</p>
+                    </div>
+
+                    <div class="a-field">
+                        <label asp-for="MinIntervalSeconds" class="a-field__label"></label>
+                        <input asp-for="MinIntervalSeconds" type="number" min="0" max="120" class="form-control" />
+                        <span asp-validation-for="MinIntervalSeconds" class="text-danger"></span>
+                    </div>
+
+                    <div class="a-field">
+                        <label asp-for="MaxIntervalSeconds" class="a-field__label"></label>
+                        <input asp-for="MaxIntervalSeconds" type="number" min="0" max="600" class="form-control" />
+                        <span asp-validation-for="MaxIntervalSeconds" class="text-danger"></span>
+                    </div>
+
+                    <div class="a-field a-field--full">
+                        <p class="a-hint mb-0">
+                            الإرسال يتم بالتسلسل مع تأخير عشوائي بين الرسائل ومؤشر «يكتب…»، لأن الإرسال
+                            المتتابع بلا فواصل هو أكثر ما يعرّض الرقم للحظر.
+                        </p>
+                    </div>
+                </div>
+                <div class="a-card__footer">
+                    <button type="submit" class="btn btn-primary"><i class="bi bi-save"></i> حفظ الإعدادات</button>
+                </div>
+            </div>
+        </form>
+    </div>
+
+    <div class="col-lg-5">
+        <div class="a-card">
+            <div class="a-card__header">
+                <h2 class="a-card__title"><i class="bi bi-activity" aria-hidden="true"></i> حالة الاتصال</h2>
+                <span class="a-badge a-badge--neutral" id="waStatusBadge">جارٍ التحقق</span>
+            </div>
+            <div class="a-card__body">
+                <dl class="row mb-0 small">
+                    <dt class="col-6 text-muted">الجلسة</dt>
+                    <dd class="col-6 mb-2" dir="ltr" id="waSession">@effectiveSession</dd>
+
+                    <dt class="col-6 text-muted">الرقم المرتبط</dt>
+                    <dd class="col-6 mb-2" dir="ltr" id="waPhone">لا يوجد</dd>
+
+                    <dt class="col-6 text-muted">رسائل في الانتظار</dt>
+                    <dd class="col-6 mb-2" id="waPending">0</dd>
+
+                    <dt class="col-6 text-muted">إصدار WAHA</dt>
+                    <dd class="col-6 mb-2" dir="ltr" id="waVersion">—</dd>
+
+                    <dt class="col-6 text-muted">الإرسال التلقائي</dt>
+                    <dd class="col-6 mb-0" id="waEnabled">@(Model.Enabled ? "مفعّل" : "معطّل")</dd>
+                </dl>
+                <p class="a-hint mt-3 mb-0" id="waStatusMessage"></p>
+            </div>
+            <div class="a-card__footer d-flex gap-2 flex-wrap">
+                <button type="button" class="btn btn-outline-primary" id="waRefresh">
+                    <i class="bi bi-arrow-clockwise"></i> تحديث الحالة
+                </button>
+                <button type="button" class="btn btn-outline-secondary" id="waStart">
+                    <i class="bi bi-play-circle"></i> بدء الجلسة
+                </button>
+                <button type="button" class="btn btn-outline-danger" id="waLogout">
+                    <i class="bi bi-box-arrow-right"></i> فصل الرقم
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-4 mt-1">
+    <div class="col-lg-7">
+        <div class="a-card">
+            <div class="a-card__header">
+                <h2 class="a-card__title"><i class="bi bi-phone" aria-hidden="true"></i> ربط رقم واتساب</h2>
+            </div>
+            <div class="a-card__body">
+                <ul class="nav nav-tabs mb-3" role="tablist">
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link active" data-bs-toggle="tab" data-bs-target="#waQrTab" type="button" role="tab">
+                            <i class="bi bi-qr-code-scan"></i> مسح رمز QR
+                        </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link" data-bs-toggle="tab" data-bs-target="#waCodeTab" type="button" role="tab">
+                            <i class="bi bi-key"></i> الربط برقم الهاتف
+                        </button>
+                    </li>
+                </ul>
+
+                <div class="tab-content">
+                    <div class="tab-pane fade show active" id="waQrTab" role="tabpanel">
+                        <div class="row g-3 align-items-center">
+                            <div class="col-sm-5 text-center">
+                                <img id="waQr" alt="رمز QR لربط واتساب" width="240" height="240"
+                                     class="img-fluid border rounded p-2 bg-white d-none" />
+                                <div class="text-muted small py-4" id="waQrPlaceholder">اضغط «بدء الجلسة» لعرض الرمز.</div>
+                            </div>
+                            <div class="col-sm-7">
+                                <ol class="small mb-2">
+                                    <li>افتح واتساب في هاتفك.</li>
+                                    <li>الإعدادات ← الأجهزة المرتبطة ← ربط جهاز.</li>
+                                    <li>وجّه الكاميرا إلى الرمز المجاور.</li>
+                                </ol>
+                                <p class="a-hint mb-2">يتغير الرمز تلقائيًا عند انتهاء صلاحيته.</p>
+                                <button type="button" class="btn btn-sm btn-outline-primary" id="waQrReload">
+                                    <i class="bi bi-arrow-repeat"></i> تحديث الرمز
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="tab-pane fade" id="waCodeTab" role="tabpanel">
+                        <p class="a-hint">
+                            أدخل رقم الهاتف بالصيغة الدولية دون علامة +. يفيد هذا البديل عندما يتعذّر
+                            تصوير الرمز.
+                        </p>
+                        <div class="input-group mb-3" dir="ltr">
+                            <input type="tel" id="waPairPhone" class="form-control" placeholder="967771234567" />
+                            <button type="button" class="btn btn-primary" id="waPairRequest">طلب كود الاقتران</button>
+                        </div>
+                        <div class="text-center py-2" id="waPairResult" hidden>
+                            <div class="text-muted small">كود الاقتران</div>
+                            <div class="display-6 fw-bold" dir="ltr" id="waPairCode"></div>
+                            <button type="button" class="btn btn-sm btn-outline-secondary mt-2" id="waPairCopy">
+                                <i class="bi bi-clipboard"></i> نسخ الكود
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-5">
+        <div class="a-card">
+            <div class="a-card__header">
+                <h2 class="a-card__title"><i class="bi bi-send-check" aria-hidden="true"></i> اختبار الإرسال</h2>
+            </div>
+            <div class="a-card__body a-form__grid">
+                <div class="a-field a-field--full">
+                    <label for="waTestPhone" class="a-field__label">رقم الهاتف</label>
+                    <input type="tel" id="waTestPhone" class="form-control" dir="ltr" placeholder="967771234567" />
+                </div>
+                <div class="a-field a-field--full">
+                    <label for="waTestMessage" class="a-field__label">نص الرسالة</label>
+                    <textarea id="waTestMessage" class="form-control" rows="3">رسالة تجريبية من نظام ECert.</textarea>
+                </div>
+                <p class="a-hint mb-0">تُرسل الرسالة عبر نفس طابور الإشعارات، ويظهر ناتجها في سجل الإشعارات.</p>
+            </div>
+            <div class="a-card__footer">
+                <button type="button" class="btn btn-primary" id="waTestSend" disabled>
+                    <i class="bi bi-whatsapp"></i> إرسال رسالة تجريبية
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        (() => {
+            const token = document.querySelector('#waSettingsForm input[name="__RequestVerificationToken"]')?.value || '';
+            const statusUrl = '@Url.Action("Status", "WhatsAppSettings")';
+            const qrUrl = '@Url.Action("QrImage", "WhatsAppSettings")';
+
+            const labels = {
+                WORKING: ['متصل', 'a-badge--success'],
+                SCAN_QR_CODE: ['بانتظار مسح الرمز', 'a-badge--warning'],
+                STARTING: ['جارٍ التشغيل', 'a-badge--info'],
+                STOPPED: ['غير متصل', 'a-badge--neutral'],
+                NOT_FOUND: ['جلسة جديدة', 'a-badge--neutral'],
+                FAILED: ['فشل الاتصال', 'a-badge--danger'],
+                UNKNOWN: ['غير معروف', 'a-badge--neutral']
+            };
+
+            const el = id => document.getElementById(id);
+
+            function setBadge(status) {
+                const [text, cls] = labels[status] || labels.UNKNOWN;
+                const badge = el('waStatusBadge');
+                badge.className = 'a-badge ' + cls;
+                badge.textContent = text;
+            }
+
+            function showQrPlaceholder(message) {
+                el('waQr').classList.add('d-none');
+                el('waQrPlaceholder').classList.remove('d-none');
+                el('waQrPlaceholder').textContent = message;
+            }
+
+            async function post(action, body) {
+                const response = await fetch(action, {
+                    method: 'POST',
+                    headers: { 'RequestVerificationToken': token, 'Accept': 'application/json' },
+                    body: new URLSearchParams(body || {})
+                });
+                if (!response.ok) return { ok: false, message: 'تعذر تنفيذ الطلب (' + response.status + ').' };
+                return response.json();
+            }
+
+            async function loadQr() {
+                try {
+                    const response = await fetch(qrUrl + '?t=' + Date.now(), { headers: { 'Accept': 'image/png' } });
+                    const type = response.headers.get('content-type') || '';
+                    if (response.ok && type.startsWith('image/')) {
+                        const blob = await response.blob();
+                        el('waQr').src = URL.createObjectURL(blob);
+                        el('waQr').classList.remove('d-none');
+                        el('waQrPlaceholder').classList.add('d-none');
+                        return;
+                    }
+                    const data = await response.json().catch(() => ({}));
+                    showQrPlaceholder(data.message || 'الرمز غير متاح حاليًا.');
+                } catch {
+                    showQrPlaceholder('تعذر تحميل الرمز.');
+                }
+            }
+
+            async function refreshStatus() {
+                try {
+                    const response = await fetch(statusUrl, { headers: { 'Accept': 'application/json' } });
+                    const data = await response.json();
+
+                    el('waSession').textContent = data.session || 'default';
+                    el('waPhone').textContent = data.phone || 'لا يوجد';
+                    el('waPending').textContent = data.pending ?? 0;
+                    el('waVersion').textContent = data.version || '—';
+                    el('waEnabled').textContent = data.enabled ? 'مفعّل' : 'معطّل';
+                    el('waStatusMessage').textContent = data.message || '';
+
+                    if (!data.configured) {
+                        setBadge('NOT_FOUND');
+                        showQrPlaceholder('أدخل رابط الخدمة ومفتاح API أولًا.');
+                    } else if (!data.ok) {
+                        setBadge('UNKNOWN');
+                    } else {
+                        setBadge(data.status);
+                    }
+
+                    const working = data.ok && data.status === 'WORKING';
+                    el('waTestSend').disabled = !working;
+
+                    if (data.ok && data.status === 'SCAN_QR_CODE') await loadQr();
+                    else if (working) showQrPlaceholder('الرقم مرتبط — لا حاجة لرمز.');
+                } catch {
+                    setBadge('UNKNOWN');
+                    el('waStatusMessage').textContent = 'تعذر قراءة الحالة من السيرفر.';
+                }
+            }
+
+            el('waRefresh').addEventListener('click', refreshStatus);
+            el('waQrReload').addEventListener('click', loadQr);
+
+            el('waStart').addEventListener('click', async () => {
+                const result = await post('@Url.Action("Start", "WhatsAppSettings")');
+                if (result.ok) Notify.success(result.message || 'تم بدء الجلسة.');
+                else Notify.error(result.message || 'تعذر بدء الجلسة.');
+                await refreshStatus();
+            });
+
+            el('waLogout').addEventListener('click', async () => {
+                const confirmed = await Notify.confirm({
+                    title: 'فصل الرقم',
+                    text: 'سيتم فصل الرقم من واتساب، وستتوقف الرسائل حتى تربطه مرة أخرى.',
+                    confirmLabel: 'فصل',
+                    danger: true
+                });
+                if (!confirmed) return;
+
+                const result = await post('@Url.Action("Logout", "WhatsAppSettings")');
+                if (result.ok) Notify.success(result.message);
+                else Notify.error(result.message);
+                await refreshStatus();
+            });
+
+            el('waPairRequest').addEventListener('click', async () => {
+                const phone = el('waPairPhone').value.trim();
+                if (!phone) { Notify.warning('أدخل رقم الهاتف أولًا.'); return; }
+
+                const result = await post('@Url.Action("PairingCode", "WhatsAppSettings")', { phoneNumber: phone });
+                if (!result.ok) { Notify.error(result.message || 'تعذر الحصول على الكود.'); return; }
+
+                el('waPairCode').textContent = result.code;
+                el('waPairResult').hidden = false;
+                Notify.success(result.message);
+            });
+
+            el('waPairCopy').addEventListener('click', async () => {
+                await navigator.clipboard.writeText(el('waPairCode').textContent);
+                Notify.info('تم نسخ الكود.');
+            });
+
+            el('waTestSend').addEventListener('click', async () => {
+                const phone = el('waTestPhone').value.trim();
+                const message = el('waTestMessage').value.trim();
+                if (!phone || !message) { Notify.warning('أدخل الرقم ونص الرسالة.'); return; }
+
+                const result = await post('@Url.Action("SendTest", "WhatsAppSettings")',
+                    { phoneNumber: phone, message: message });
+                if (result.ok) Notify.success(result.message);
+                else Notify.error(result.message);
+                await refreshStatus();
+            });
+
+            refreshStatus();
+            setInterval(() => { if (!document.hidden) refreshStatus(); }, 5000);
+        })();
+    </script>
+}

@@ -82,6 +82,23 @@ public static class WhatsAppLinkBuilder
         return $"https://wa.me/{digitsOnly}?text={encoded}";
     }
 
+    /// <summary>Composes the certificate announcement, with the public verification link.</summary>
+    public static string BuildCertificateMessage(
+        string institutionName,
+        string traineeName,
+        string courseName,
+        string certificateNumber,
+        string verificationUrl)
+    {
+        var builder = new StringBuilder();
+        builder.AppendLine(institutionName);
+        builder.AppendLine($"عزيزي {traineeName}، تم إصدار شهادتك في دورة {courseName}.");
+        builder.AppendLine($"رقم الشهادة: {certificateNumber}");
+        if (!string.IsNullOrWhiteSpace(verificationUrl))
+            builder.AppendLine($"للعرض والتحقق: {verificationUrl}");
+        return builder.ToString().TrimEnd();
+    }
+
     /// <summary>Composes the standard Arabic receipt message sent to a trainee.</summary>
     public static string BuildReceiptMessage(
         string institutionName,

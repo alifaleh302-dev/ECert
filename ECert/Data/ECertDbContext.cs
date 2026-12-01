@@ -59,6 +59,7 @@ public class ECertDbContext : DbContext, IDataProtectionKeyContext
     public DbSet<Installment> Installments => Set<Installment>();
     public DbSet<SecuritySettings> SecuritySettings => Set<SecuritySettings>();
     public DbSet<CertificateExportSettings> CertificateExportSettings => Set<CertificateExportSettings>();
+    public DbSet<WhatsAppSettings> WhatsAppSettings => Set<WhatsAppSettings>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

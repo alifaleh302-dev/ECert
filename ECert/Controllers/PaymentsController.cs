@@ -21,10 +21,18 @@ public class PaymentsController : Controller
     private readonly IConfiguration _configuration;
     private readonly SystemSettingsService _settings;
     private readonly PeriodLockService _periods;
+    private readonly NotificationService _notify;
+    private readonly WhatsAppSettingsService _whatsApp;
+    private readonly ILogger<PaymentsController> _logger;
+
     public PaymentsController(ECertDbContext db, AuditLogService audit, FinancialLedgerService ledger,
         ReceiptVerificationService receipts, IConfiguration configuration, SystemSettingsService settings,
-        PeriodLockService periods)
-    { _db = db; _audit = audit; _ledger = ledger; _receipts = receipts; _configuration = configuration; _settings = settings; _periods = periods; }
+        PeriodLockService periods, NotificationService notify, WhatsAppSettingsService whatsApp,
+        ILogger<PaymentsController> logger)
+    {
+        _db = db; _audit = audit; _ledger = ledger; _receipts = receipts; _configuration = configuration;
+        _settings = settings; _periods = periods; _notify = notify; _whatsApp = whatsApp; _logger = logger;
+    }
 
     private string InstitutionName =>
         _configuration["Institution:Name"] is { Length: > 0 } name ? name : "مركز التدريب";
@@ -178,6 +186,8 @@ public class PaymentsController : Controller
         await transaction.CommitAsync();
         await _audit.LogAsync(User.Identity?.Name ?? "", "Create", "Payment", payment.PaymentId, null, $"Amount: {model.Amount}, Method: {model.PaymentMethod}");
 
+        await NotifyReceiptAsync(payment, invoice);
+
         TempData["Success"] = $"تم تسجيل دفعة بقيمة {model.Amount:N2} {await _settings.GetCurrencySymbolAsync()} بنجاح.";
         return RedirectToAction("Receipt", new { id = payment.PaymentId });
     }
@@ -219,6 +229,54 @@ public class PaymentsController : Controller
                 payment.Invoice.RemainingAmount, (string)ViewBag.VerificationUrl,
                 await _settings.GetCurrencySymbolAsync()));
         return View(payment);
+    }
+
+    /// <summary>
+    /// Messages the trainee their receipt over WhatsApp, when the channel and the receipt event are
+    /// both on. Delivery is queued, so a slow or offline WAHA never delays the payment: this method
+    /// only writes the notification row.
+    /// </summary>
+    private async Task NotifyReceiptAsync(Payment payment, Invoice invoice)
+    {
+        if (string.IsNullOrWhiteSpace(invoice.TraineePhone)) return;
+
+        try
+        {
+            if (!await _whatsApp.IsEventEnabledAsync(WhatsAppEvent.PaymentReceipt)) return;
+
+            if (string.IsNullOrWhiteSpace(payment.PublicId))
+            {
+                await _ledger.EnsurePaymentPublicIdAsync(payment);
+                await _db.SaveChangesAsync();
+            }
+
+            var message = WhatsAppLinkBuilder.BuildReceiptMessage(
+                InstitutionName,
+                "سند قبض",
+                payment.ReferenceNumber ?? $"P-{payment.PaymentId}",
+                invoice.TraineeName,
+                invoice.CourseName,
+                payment.Amount,
+                invoice.RemainingAmount,
+                _receipts.BuildVerificationUrl(payment.PublicId!, GetPublicBaseUrl()),
+                await _settings.GetCurrencySymbolAsync());
+
+            await _notify.SendAsync(
+                invoice.TraineeName,
+                invoice.TraineePhone,
+                null,
+                "PaymentReceipt",
+                message,
+                "WhatsApp",
+                "Payment",
+                payment.PaymentId);
+        }
+        catch (Exception ex)
+        {
+            // The payment is already committed; a failed notification must never turn a collected
+            // payment into an error page.
+            _logger.LogWarning(ex, "Could not queue the WhatsApp receipt for payment {PaymentId}", payment.PaymentId);
+        }
     }
 
     /// <summary>Takes an exclusive row lock so concurrent payments on one invoice serialise.</summary>
